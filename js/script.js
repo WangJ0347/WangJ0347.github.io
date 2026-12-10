@@ -97,7 +97,7 @@ function startLetterSequence() {
     }, btnDelay);
 }
 
-const THEME_SRC = 'https://www.tiktok.com/player/v1/7310065657289198866?embed_from=webapp_share&music_info=0&description=0&rel=0&loop=1&autoplay=1&muted=1&controls=0';
+const THEME_SRC = 'https://www.tiktok.com/player/v1/7337660822396636417?embed_from=webapp_share&music_info=0&description=0&rel=0&loop=1&autoplay=1&muted=1&controls=0';
 const FINALE_SRC = 'https://www.tiktok.com/player/v1/7700675012528704788?embed_from=webapp_share&music_info=0&description=0&rel=0&loop=1&autoplay=1&muted=1&controls=0';
 const TIKTOK_ORIGIN = 'https://www.tiktok.com';
 let themeAudible = false;
