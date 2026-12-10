@@ -158,15 +158,16 @@ body.cat-video-active .container {
     aspect-ratio: unset;
     border-radius: 0;
     box-shadow: none;
+    overflow: hidden;
 }
 
-/* 9:16 TikTok — fit whole frame (letterbox/pillarbox), no crop on wide windows */
+/* 9:16 TikTok — cover viewport (full bleed); wide screens crop top/bottom only */
 .tiktok-embed--fullscreen iframe {
     position: absolute;
     top: 50%;
     left: 50%;
-    width: min(100vw, calc(100vh * 9 / 16));
-    height: min(100vh, calc(100vw * 16 / 9));
+    width: max(100vw, calc(100vh * 9 / 16));
+    height: max(100vh, calc(100vw * 16 / 9));
     transform: translate(-50%, -50%);
     border: 0;
 }
