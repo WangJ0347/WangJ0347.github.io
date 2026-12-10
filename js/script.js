@@ -1,56 +1,331 @@
- // Create hearts effect
- function createHearts() {
+ // Slow, sparse hearts — quiet backdrop, not a cartoon shower
+function createHearts() {
     const hearts = document.querySelector('.hearts');
     const heart = document.createElement('div');
     heart.classList.add('heart');
-    heart.innerHTML = '❤';
+    heart.textContent = '♡';
     heart.style.left = Math.random() * 100 + 'vw';
-    heart.style.animationDuration = Math.random() * 3 + 2 + 's';
+    heart.style.animationDuration = (Math.random() * 10 + 14) + 's';
+    heart.style.opacity = (Math.random() * 0.12 + 0.04).toString();
+    heart.style.fontSize = (Math.random() * 10 + 10) + 'px';
     hearts.appendChild(heart);
-    setTimeout(() => heart.remove(), 5000);
+    setTimeout(() => heart.remove(), 24000);
 }
 
-setInterval(createHearts, 300);
+setInterval(createHearts, 1600);
 
-// Move "No" button function
-function moveButton(button) {
-    const x = Math.random() * (window.innerWidth - button.offsetWidth);
-    const y = Math.random() * (window.innerHeight - button.offsetHeight);
-    
-    button.style.position = 'absolute';
-    button.style.left = `${x}px`;
-    button.style.top = `${y}px`;
+// Fullscreen TikTok intro → Valentine step when video ends
+(function initTikTokIntro() {
+    const TIKTOK_ORIGIN = 'https://www.tiktok.com';
+    const intro = document.getElementById('video-intro');
+    const player = document.getElementById('tiktok-player');
+    const soundOverlay = document.getElementById('tiktok-sound-overlay');
+    const stepLetter = document.getElementById('step-letter');
+    if (!intro || !player || !stepLetter) return;
+
+    const INTRO_STOP_AT = 55;
+    let finished = false;
+
+    function messagePlayer(type, value) {
+        const message = { type, 'x-tiktok-player': true };
+        if (value !== undefined) message.value = value;
+        player.contentWindow.postMessage(message, TIKTOK_ORIGIN);
+    }
+
+    function enableSound() {
+        intro.classList.add('sound-enabled');
+        messagePlayer('unMute');
+        messagePlayer('play');
+    }
+
+    if (soundOverlay) {
+        soundOverlay.addEventListener('click', enableSound);
+    }
+
+    function finishIntro() {
+        if (finished) return;
+        finished = true;
+        intro.classList.remove('active');
+        document.body.classList.remove('intro-active');
+        document.body.classList.add('letter-active');
+        stepLetter.classList.add('active');
+        startLetterSequence();
+        startTheme();
+    }
+
+    window.addEventListener('message', (event) => {
+        if (event.origin !== 'https://www.tiktok.com') return;
+        if (event.source !== player.contentWindow) return;
+
+        const data = event.data;
+        if (!data || !data['x-tiktok-player']) return;
+
+        if (data.type === 'onStateChange' && data.value === 0) {
+            finishIntro();
+            return;
+        }
+
+        if (data.type === 'onCurrentTime' && data.value) {
+            const { currentTime, duration } = data.value;
+            const reachedMark = currentTime >= INTRO_STOP_AT;
+            const reachedEnd = duration > 0 && currentTime >= duration - 0.3;
+            if (reachedMark || reachedEnd) {
+                messagePlayer('pause');
+                finishIntro();
+            }
+        }
+    });
+})();
+
+function startLetterSequence() {
+    const lines = document.querySelectorAll('#step-letter .letter-line:not(.letter-line--break)');
+    const btn = document.getElementById('letter-continue');
+    const delayBetween = 1400;
+    const startDelay = 600;
+
+    lines.forEach((line, index) => {
+        setTimeout(() => {
+            line.classList.add('show');
+        }, startDelay + index * delayBetween);
+    });
+
+    const btnDelay = startDelay + lines.length * delayBetween + 400;
+    setTimeout(() => {
+        if (!btn) return;
+        btn.hidden = false;
+        requestAnimationFrame(() => btn.classList.add('show'));
+    }, btnDelay);
 }
 
-// Navigation functions
-function goToStep2() {
+const THEME_SRC = 'https://www.tiktok.com/player/v1/7310065657289198866?embed_from=webapp_share&music_info=0&description=0&rel=0&loop=1&autoplay=1&muted=1&controls=0';
+const FINALE_SRC = 'https://www.tiktok.com/player/v1/7700675012528704788?embed_from=webapp_share&music_info=0&description=0&rel=0&loop=1&autoplay=1&muted=1&controls=0';
+const TIKTOK_ORIGIN = 'https://www.tiktok.com';
+let themeAudible = false;
+let activeMusic = 'theme';
+
+function musicPlayer() {
+    return document.getElementById(activeMusic === 'finale' ? 'finale-player' : 'theme-player');
+}
+
+function postTo(player, type) {
+    if (!player || !player.contentWindow) return;
+    player.contentWindow.postMessage({ type, 'x-tiktok-player': true }, TIKTOK_ORIGIN);
+}
+
+function themeMessage(type) {
+    postTo(musicPlayer(), type);
+}
+
+function setThemeToggle(playing) {
+    const toggle = document.getElementById('theme-toggle');
+    if (!toggle) return;
+    toggle.hidden = false;
+    toggle.classList.toggle('is-on', playing);
+    toggle.setAttribute('aria-label', playing ? 'Mute music' : 'Play music');
+    toggle.textContent = playing ? '♪' : 'Play music';
+}
+
+function loadPlayer(id, src) {
+    const player = document.getElementById(id);
+    if (!player || player.dataset.ready) return player;
+    player.dataset.ready = '1';
+    player.src = src;
+    window.addEventListener('message', (event) => {
+        if (event.origin !== TIKTOK_ORIGIN) return;
+        if (event.source !== player.contentWindow) return;
+        const data = event.data;
+        if (!data || !data['x-tiktok-player']) return;
+        if (data.type === 'onPlayerReady' && player.dataset.wantsSound === '1') {
+            postTo(player, 'play');
+            postTo(player, 'unMute');
+        }
+    });
+    return player;
+}
+
+function startTheme() {
+    activeMusic = 'theme';
+    themeAudible = false;
+    loadPlayer('theme-player', THEME_SRC);
+    setThemeToggle(false);
+}
+
+function pauseTheme() {
+    themeMessage('mute');
+    themeMessage('pause');
+    themeAudible = false;
+    const toggle = document.getElementById('theme-toggle');
+    if (toggle) toggle.hidden = true;
+}
+
+function stopTheme() {
+    const player = document.getElementById('theme-player');
+    if (player) player.dataset.stopped = '1';
+    pauseTheme();
+}
+
+function startFinaleSong() {
+    activeMusic = 'finale';
+    const player = loadPlayer('finale-player', FINALE_SRC);
+    if (player) player.dataset.wantsSound = '1';
+    setTimeout(() => {
+        themeMessage('play');
+        themeMessage('unMute');
+        themeAudible = true;
+        setThemeToggle(true);
+    }, 400);
+}
+
+document.getElementById('theme-toggle').addEventListener('click', () => {
+    const player = musicPlayer();
+    if (!player || player.dataset.stopped === '1') return;
+    if (themeAudible) {
+        themeMessage('mute');
+        themeAudible = false;
+        setThemeToggle(false);
+        return;
+    }
+    player.dataset.wantsSound = '1';
+    themeMessage('play');
+    themeMessage('unMute');
+    themeAudible = true;
+    setThemeToggle(true);
+});
+
+function goToStep1FromLetter() {
+    const stepLetter = document.getElementById('step-letter');
+    const step1 = document.getElementById('step1');
+    document.body.classList.remove('letter-active');
+    stepLetter.classList.remove('active');
+    step1.classList.add('active');
+}
+
+const NO_ESCAPES = 3;
+let noEscapes = 0;
+let noLocked = false;
+
+function moveButton(button, event) {
+    if (noEscapes >= NO_ESCAPES) {
+        if (event && event.type === 'click') declineConfession();
+        return;
+    }
+    if (noLocked) return;
+
+    noLocked = true;
+    noEscapes += 1;
+    button.style.position = 'fixed';
+    button.style.zIndex = '5';
+
+    if (noEscapes >= NO_ESCAPES) {
+        button.style.left = '';
+        button.style.top = '';
+        button.style.position = '';
+        button.style.zIndex = '';
+        button.classList.add('btn-no--still');
+    } else {
+        const pad = 16;
+        const maxX = Math.max(pad, window.innerWidth - button.offsetWidth - pad);
+        const maxY = Math.max(pad, window.innerHeight - button.offsetHeight - pad);
+        button.style.left = `${pad + Math.random() * (maxX - pad)}px`;
+        button.style.top = `${pad + Math.random() * (maxY - pad)}px`;
+    }
+
+    setTimeout(() => {
+        noLocked = false;
+    }, 450);
+}
+
+function acceptConfession() {
     document.getElementById('step1').classList.remove('active');
-    document.getElementById('step2').classList.add('active');
+    document.getElementById('step-promise').classList.add('active');
+    document.body.classList.add('promise-warm');
     triggerConfetti();
 }
 
-function goToStep3() {
-    document.getElementById('step2').classList.remove('active');
-    document.getElementById('step3').classList.add('active');
-    triggerConfetti();
+const CAT_PLAYER_SRC = 'https://www.tiktok.com/player/v1/7716050594024377618?embed_from=webapp_share&music_info=0&description=0&rel=0&loop=0&autoplay=1&muted=1';
+
+function completePromise() {
+    pauseTheme();
+    document.getElementById('step-promise').classList.remove('active');
+    document.body.classList.add('cat-video-active');
+    document.getElementById('step-cat').classList.add('active');
+    startCatVideo();
 }
 
-function finalStep() {
-    document.getElementById('step3').classList.remove('active');
-    document.querySelector('.final-message').style.display = 'block';
+function playCatMuted(player) {
+    postTo(player, 'mute');
+    postTo(player, 'play');
+}
+
+function startCatVideo() {
+    const player = document.getElementById('cat-player');
+    if (!player.dataset.ready) {
+        player.dataset.ready = '1';
+        player.src = CAT_PLAYER_SRC;
+
+        window.addEventListener('message', (event) => {
+            if (event.origin !== 'https://www.tiktok.com') return;
+            if (event.source !== player.contentWindow) return;
+            const data = event.data;
+            if (!data || !data['x-tiktok-player']) return;
+
+            if (data.type === 'onPlayerReady') {
+                playCatMuted(player);
+                setTimeout(() => playCatMuted(player), 600);
+                if (!player.dataset.songStarted) {
+                    player.dataset.songStarted = '1';
+                    startFinaleSong();
+                }
+            }
+
+            if (data.type === 'onStateChange' && data.value === 0) {
+                showFinale();
+                return;
+            }
+
+            if (data.type === 'onCurrentTime' && data.value) {
+                const { currentTime, duration } = data.value;
+                if (duration > 0 && currentTime >= duration - 0.3) showFinale();
+            }
+        });
+        return;
+    }
+
+    playCatMuted(player);
+    if (!player.dataset.songStarted) {
+        player.dataset.songStarted = '1';
+        startFinaleSong();
+    }
+}
+
+let finaleShown = false;
+
+function showFinale() {
+    if (finaleShown) return;
+    finaleShown = true;
+    document.getElementById('step-cat').classList.remove('active');
+    document.body.classList.remove('cat-video-active');
+    document.body.classList.add('finale-active');
+    document.getElementById('yes-message').style.display = 'block';
     document.querySelector('.whatsapp-btn').style.display = 'inline-block';
     triggerConfetti();
-    
-    // Additional confetti for the final celebration
-    setTimeout(() => triggerConfetti(), 500);
-    setTimeout(() => triggerConfetti(), 1000);
-    setTimeout(() => triggerConfetti(), 1500);
+}
+
+function declineConfession() {
+    stopTheme();
+    document.getElementById('step1').classList.remove('active');
+    document.getElementById('decline-message').style.display = 'block';
 }
 
 function triggerConfetti() {
     confetti({
-        particleCount: 100,
-        spread: 70,
-        origin: { y: 0.6 }
+        particleCount: 36,
+        spread: 55,
+        origin: { y: 0.72 },
+        colors: ['#e8c4b8', '#c4a484', '#f6ebe8', '#8f3d4e'],
+        ticks: 220,
+        gravity: 0.45,
+        scalar: 0.75,
+        drift: 0.2
     });
 }
