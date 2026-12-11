@@ -23,7 +23,7 @@ setInterval(createHearts, 1600);
     const stepLetter = document.getElementById('step-letter');
     if (!intro || !player || !stepLetter) return;
 
-    const INTRO_STOP_AT = 55;
+    const INTRO_STOP_AT = 55.5;
     let finished = false;
     let introSoundRequested = false;
 
