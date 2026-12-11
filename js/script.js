@@ -171,6 +171,10 @@ function syncPlayerSound(player) {
         themeAudible = true;
         setThemeToggle(true);
     }
+    if (player.id === 'finale-player' && activeMusic === 'finale') {
+        themeAudible = true;
+        setThemeToggle(true);
+    }
 }
 
 function loadPlayer(id, src) {
@@ -280,16 +284,16 @@ function startFinaleSong() {
     cancelThemeAutoPlay();
     activeMusic = 'finale';
     const player = loadPlayer('finale-player', FINALE_SRC);
-    if (player) player.dataset.wantsSound = '1';
-    setTimeout(() => {
-        themeMessage('play');
-        themeMessage('unMute');
-        themeAudible = true;
-        setThemeToggle(true);
-    }, 400);
+    if (!player) return;
+    player.dataset.wantsSound = '1';
+    syncPlayerSound(player);
+    [150, 400].forEach((ms) => {
+        setTimeout(() => syncPlayerSound(player), ms);
+    });
 }
 
 loadPlayer('theme-player', THEME_SRC);
+loadPlayer('finale-player', FINALE_SRC);
 
 document.getElementById('theme-toggle').addEventListener('click', () => {
     const player = musicPlayer();
@@ -361,15 +365,56 @@ function acceptConfession() {
     document.getElementById('step-promise').classList.add('active');
     document.body.classList.add('promise-warm');
     triggerConfetti();
+    preloadCatVideo();
 }
 
 const CAT_PLAYER_SRC = 'https://www.tiktok.com/player/v1/7716050594024377618?embed_from=webapp_share&music_info=0&description=0&rel=0&loop=0&autoplay=1&muted=1';
+
+function initCatPlayerListener() {
+    const player = document.getElementById('cat-player');
+    if (!player || player.dataset.listenerReady) return player;
+    player.dataset.listenerReady = '1';
+
+    window.addEventListener('message', (event) => {
+        if (event.origin !== 'https://www.tiktok.com') return;
+        if (event.source !== player.contentWindow) return;
+        const data = event.data;
+        if (!data || !data['x-tiktok-player']) return;
+
+        if (data.type === 'onPlayerReady') {
+            player.dataset.playerReady = '1';
+            if (document.body.classList.contains('cat-video-active')) {
+                playCatMuted(player);
+                setTimeout(() => playCatMuted(player), 400);
+            }
+        }
+
+        if (data.type === 'onStateChange' && data.value === 0) {
+            showFinale();
+            return;
+        }
+
+        if (data.type === 'onCurrentTime' && data.value) {
+            const { currentTime, duration } = data.value;
+            if (duration > 0 && currentTime >= duration - 0.3) showFinale();
+        }
+    });
+    return player;
+}
+
+function preloadCatVideo() {
+    const player = initCatPlayerListener();
+    if (!player || player.dataset.ready) return;
+    player.dataset.ready = '1';
+    player.src = CAT_PLAYER_SRC;
+}
 
 function completePromise() {
     pauseTheme();
     document.getElementById('step-promise').classList.remove('active');
     document.body.classList.add('cat-video-active');
     document.getElementById('step-cat').classList.add('active');
+    startFinaleSong();
     startCatVideo();
 }
 
@@ -379,43 +424,14 @@ function playCatMuted(player) {
 }
 
 function startCatVideo() {
-    const player = document.getElementById('cat-player');
+    const player = initCatPlayerListener();
+    if (!player) return;
     if (!player.dataset.ready) {
-        player.dataset.ready = '1';
-        player.src = CAT_PLAYER_SRC;
-
-        window.addEventListener('message', (event) => {
-            if (event.origin !== 'https://www.tiktok.com') return;
-            if (event.source !== player.contentWindow) return;
-            const data = event.data;
-            if (!data || !data['x-tiktok-player']) return;
-
-            if (data.type === 'onPlayerReady') {
-                playCatMuted(player);
-                setTimeout(() => playCatMuted(player), 600);
-                if (!player.dataset.songStarted) {
-                    player.dataset.songStarted = '1';
-                    startFinaleSong();
-                }
-            }
-
-            if (data.type === 'onStateChange' && data.value === 0) {
-                showFinale();
-                return;
-            }
-
-            if (data.type === 'onCurrentTime' && data.value) {
-                const { currentTime, duration } = data.value;
-                if (duration > 0 && currentTime >= duration - 0.3) showFinale();
-            }
-        });
-        return;
+        preloadCatVideo();
     }
-
     playCatMuted(player);
-    if (!player.dataset.songStarted) {
-        player.dataset.songStarted = '1';
-        startFinaleSong();
+    if (player.dataset.playerReady === '1') {
+        setTimeout(() => playCatMuted(player), 400);
     }
 }
 
