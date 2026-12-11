@@ -185,6 +185,11 @@ body.cat-video-active .container {
     display: none !important;
 }
 
+#video-intro:not(.sound-enabled) .tiktok-sound-overlay {
+    z-index: 210;
+    touch-action: manipulation;
+}
+
 .tiktok-sound-overlay {
     position: absolute;
     inset: 0;
@@ -214,6 +219,20 @@ body.cat-video-active .container {
     max-width: 280px;
     text-align: center;
     line-height: 1.4;
+}
+
+.tiktok-sound-overlay__hint {
+    max-width: 300px;
+    text-align: center;
+    font-size: 0.85rem;
+    opacity: 0.88;
+    line-height: 1.35;
+}
+
+@media (min-width: 768px) {
+    .tiktok-sound-overlay__hint {
+        display: none;
+    }
 }
 
 .video-intro.sound-enabled .tiktok-sound-overlay {

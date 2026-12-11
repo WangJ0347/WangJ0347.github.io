@@ -25,22 +25,42 @@ setInterval(createHearts, 1600);
 
     const INTRO_STOP_AT = 55;
     let finished = false;
+    let introSoundRequested = false;
 
     function messagePlayer(type, value) {
+        if (!player.contentWindow) return;
         const message = { type, 'x-tiktok-player': true };
         if (value !== undefined) message.value = value;
         player.contentWindow.postMessage(message, TIKTOK_ORIGIN);
     }
 
-    function enableSound() {
-        intro.classList.add('sound-enabled');
+    function applyIntroSound() {
+        if (!introSoundRequested) return;
         messagePlayer('unMute');
         messagePlayer('play');
+    }
+
+    function enableSound() {
+        if (introSoundRequested) {
+            applyIntroSound();
+            return;
+        }
+        introSoundRequested = true;
+        intro.classList.add('sound-enabled');
+        applyIntroSound();
         primeThemeAudioFromGesture();
+        [200, 500, 1000].forEach((ms) => setTimeout(applyIntroSound, ms));
     }
 
     if (soundOverlay) {
-        soundOverlay.addEventListener('click', enableSound);
+        soundOverlay.addEventListener('pointerup', (e) => {
+            e.preventDefault();
+            enableSound();
+        });
+        soundOverlay.addEventListener('click', (e) => {
+            e.preventDefault();
+            enableSound();
+        });
     }
 
     function finishIntro() {
@@ -60,6 +80,14 @@ setInterval(createHearts, 1600);
 
         const data = event.data;
         if (!data || !data['x-tiktok-player']) return;
+
+        if (data.type === 'onPlayerReady' && introSoundRequested) {
+            applyIntroSound();
+        }
+
+        if (data.type === 'onStateChange' && introSoundRequested && data.value === 1) {
+            applyIntroSound();
+        }
 
         if (data.type === 'onStateChange' && data.value === 0) {
             finishIntro();
