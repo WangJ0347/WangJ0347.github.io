@@ -36,6 +36,7 @@ setInterval(createHearts, 1600);
         intro.classList.add('sound-enabled');
         messagePlayer('unMute');
         messagePlayer('play');
+        primeThemeAudioFromGesture();
     }
 
     if (soundOverlay) {
@@ -102,6 +103,9 @@ const FINALE_SRC = 'https://www.tiktok.com/player/v1/7700675012528704788?embed_f
 const TIKTOK_ORIGIN = 'https://www.tiktok.com';
 let themeAudible = false;
 let activeMusic = 'theme';
+let themeAutoPlayTimer = null;
+let themeUserPrimed = false;
+let themeHoldUntilLetter = false;
 
 function musicPlayer() {
     return document.getElementById(activeMusic === 'finale' ? 'finale-player' : 'theme-player');
@@ -125,6 +129,22 @@ function setThemeToggle(playing) {
     toggle.textContent = playing ? '♪' : 'Play music';
 }
 
+function syncPlayerSound(player) {
+    if (!player || player.dataset.wantsSound !== '1') return;
+    if (player.dataset.playerReady !== '1' || !player.contentWindow) return;
+    if (player.id === 'theme-player' && themeHoldUntilLetter) {
+        postTo(player, 'mute');
+        postTo(player, 'pause');
+        return;
+    }
+    postTo(player, 'play');
+    postTo(player, 'unMute');
+    if (player.id === 'theme-player' && activeMusic === 'theme') {
+        themeAudible = true;
+        setThemeToggle(true);
+    }
+}
+
 function loadPlayer(id, src) {
     const player = document.getElementById(id);
     if (!player || player.dataset.ready) return player;
@@ -135,22 +155,86 @@ function loadPlayer(id, src) {
         if (event.source !== player.contentWindow) return;
         const data = event.data;
         if (!data || !data['x-tiktok-player']) return;
-        if (data.type === 'onPlayerReady' && player.dataset.wantsSound === '1') {
-            postTo(player, 'play');
-            postTo(player, 'unMute');
+        if (data.type === 'onPlayerReady') {
+            player.dataset.playerReady = '1';
+            syncPlayerSound(player);
         }
     });
     return player;
 }
 
+function cancelThemeAutoPlay() {
+    if (themeAutoPlayTimer) {
+        clearTimeout(themeAutoPlayTimer);
+        themeAutoPlayTimer = null;
+    }
+}
+
+function playThemeAudible() {
+    if (activeMusic !== 'theme' || themeAudible) return;
+    const player = document.getElementById('theme-player');
+    if (!player || player.dataset.stopped === '1') return;
+    cancelThemeAutoPlay();
+    player.dataset.wantsSound = '1';
+    syncPlayerSound(player);
+}
+
+function scheduleThemeAutoPlay() {
+    cancelThemeAutoPlay();
+    themeAutoPlayTimer = setTimeout(() => {
+        themeAutoPlayTimer = null;
+        playThemeAudible();
+    }, 1000);
+}
+
+/** Unlock theme TikTok during a real click (intro sound). Stays muted until letter step. */
+function primeThemeAudioFromGesture() {
+    themeUserPrimed = true;
+    themeHoldUntilLetter = true;
+    activeMusic = 'theme';
+    const player = loadPlayer('theme-player', THEME_SRC);
+    if (!player) return;
+    player.dataset.wantsSound = '1';
+    syncPlayerSound(player);
+    themeAudible = false;
+}
+
+function tryStartThemeWithRetries() {
+    cancelThemeAutoPlay();
+    [0, 400, 1000, 1800].forEach((ms) => {
+        setTimeout(() => {
+            if (themeAudible || activeMusic !== 'theme') return;
+            playThemeAudible();
+        }, ms);
+    });
+}
+
+function armLetterThemeOnFirstTap() {
+    const once = () => {
+        document.removeEventListener('pointerdown', once, true);
+        if (!themeAudible && activeMusic === 'theme') playThemeAudible();
+    };
+    document.addEventListener('pointerdown', once, true);
+}
+
 function startTheme() {
     activeMusic = 'theme';
     themeAudible = false;
-    loadPlayer('theme-player', THEME_SRC);
+    themeHoldUntilLetter = false;
+    const player = loadPlayer('theme-player', THEME_SRC);
     setThemeToggle(false);
+    armLetterThemeOnFirstTap();
+    if (themeUserPrimed && player) {
+        player.dataset.wantsSound = '1';
+        tryStartThemeWithRetries();
+        return;
+    }
+    if (player) delete player.dataset.wantsSound;
+    scheduleThemeAutoPlay();
 }
 
 function pauseTheme() {
+    cancelThemeAutoPlay();
     themeMessage('mute');
     themeMessage('pause');
     themeAudible = false;
@@ -165,6 +249,7 @@ function stopTheme() {
 }
 
 function startFinaleSong() {
+    cancelThemeAutoPlay();
     activeMusic = 'finale';
     const player = loadPlayer('finale-player', FINALE_SRC);
     if (player) player.dataset.wantsSound = '1';
@@ -176,13 +261,21 @@ function startFinaleSong() {
     }, 400);
 }
 
+loadPlayer('theme-player', THEME_SRC);
+
 document.getElementById('theme-toggle').addEventListener('click', () => {
     const player = musicPlayer();
     if (!player || player.dataset.stopped === '1') return;
     if (themeAudible) {
+        cancelThemeAutoPlay();
+        if (player.id === 'theme-player') delete player.dataset.wantsSound;
         themeMessage('mute');
         themeAudible = false;
         setThemeToggle(false);
+        return;
+    }
+    if (activeMusic === 'theme') {
+        playThemeAudible();
         return;
     }
     player.dataset.wantsSound = '1';
